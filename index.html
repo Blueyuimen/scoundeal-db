@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Library of Creation - Scoundeal DB</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #121826; color: #e2e8f0; }
+        .badge-System { background-color: #4a5568; color: #fff; }
+        .badge-Item { background-color: #2b6cb0; color: #fff; }
+        .badge-Card { background-color: #9b2c2c; color: #fff; }
+        .badge-Word { background-color: #6b46c1; color: #fff; }
+        .badge-Location { background-color: #276749; color: #fff; }
+        .badge-Currency { background-color: #975a16; color: #fff; }
+        .filter-btn { transition: all 0.2s ease; }
+        .filter-active { background-color: #3182ce; color: white; border-color: #3182ce; }
+        .filter-inactive { background-color: transparent; color: #a0aec0; border-color: #4a5568; }
+    </style>
+</head>
+<body class="min-h-screen p-6 md:p-12">
+    <div class="max-w-6xl mx-auto">
+        <header class="mb-10 text-center md:text-left">
+            <h1 class="text-4xl md:text-5xl font-bold mb-4 tracking-wider text-gray-100">Library of Creation</h1>
+            <p class="text-gray-400">Scoundeal 統合データベース - 用語・カード・ルール検索</p>
+        </header>
+
+        <div class="bg-gray-800 p-6 rounded-lg shadow-lg mb-8 border border-gray-700">
+            <div class="mb-6">
+                <input type="text" id="searchInput" placeholder="キーワードで検索 (例: レシート, ♣️, 蘇生...)" 
+                    class="w-full bg-gray-900 border border-gray-600 rounded-md py-3 px-4 text-gray-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors">
+            </div>
+            <div class="flex flex-wrap gap-3" id="filterContainer">
+                <button data-filter="All" class="filter-btn filter-active px-4 py-2 rounded-full border text-sm font-semibold">すべて</button>
+                <button data-filter="System" class="filter-btn filter-inactive px-4 py-2 rounded-full border text-sm font-semibold">システム・ルール</button>
+                <button data-filter="Card" class="filter-btn filter-inactive px-4 py-2 rounded-full border text-sm font-semibold">カード (Scoundeal)</button>
+                <button data-filter="Word" class="filter-btn filter-inactive px-4 py-2 rounded-full border text-sm font-semibold">Word</button>
+                <button data-filter="Item" class="filter-btn filter-inactive px-4 py-2 rounded-full border text-sm font-semibold">アイテム</button>
+                <button data-filter="Location" class="filter-btn filter-inactive px-4 py-2 rounded-full border text-sm font-semibold">ロケーション</button>
+                <button data-filter="Currency" class="filter-btn filter-inactive px-4 py-2 rounded-full border text-sm font-semibold">通貨</button>
+            </div>
+        </div>
+
+        <div id="dataGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        <div id="noResults" class="hidden text-center py-12 text-gray-500"><p class="text-xl">該当するデータが見つかりませんでした。</p></div>
+    </div>
+
+    <script>
+        const database = [
+            { name: 'Scoundeal (骨牌)', type: 'System', description: 'デッキに使うカード群の総称。過去の罪を形にした武装。コスト70以内で最大7枚まで編成可能。' },
+            { name: 'Word (ワード)', type: 'Item', description: 'カードに付与して特殊効果を追加するアイテム。基本は1枚のカードにつき1つまで。装備・展開中(体に接触している状態)のみ効果を発揮する。' },
+            { name: 'Blank Receipt (ブランクレシート)', type: 'Item', description: 'Wordを獲得するための依り代。Floor探索の入場券としても消費される。APと組み合わせると嗜好品になる。' },
+            { name: 'Black Receipt (ブラックレシート)', type: 'Item', description: 'ScoundealのWord枠を1つ拡張できる希少アイテム(1枚のカードに2つのWordが付与可能になる)。APと組み合わせると部位欠損も治る強力な治療薬になる。' },
+            { name: 'Golden Receipt (ゴールデンレシート)', type: 'Item', description: 'ガチャの最高ランク景品。好きなWordを1つ選んで獲得できる。Floor再探索時のコスト(〆100)の代わりにもなる。' },
+            { name: 'Aurum potabile (AP / 酔溶液)', type: 'Item', description: 'Floorのスペシャルドロップ等で得られる液体。レシートと組み合わせることで食料、嗜好品、または治療薬を生成できる。' },
+            { name: '〆 (シメ)', type: 'Currency', description: 'ロールプレイでの絡みを終わらせた証(報酬)。10個集めるとガチャが10連回せる。Floor再探索時には100個必要。' },
+            { name: 'カジュアルルール', type: 'System', description: '戦闘形式の一つ。相手の体の3箇所に攻撃を当てる（3ポイント先取）と勝利となる。' },
+            { name: 'ノーマルルール', type: 'System', description: '戦闘形式の一つ。相手に致命傷を与える（死ぬまで戦う）と勝利。死亡してもアパート等で肉体がリクリエイト(蘇生)される。' },
+            { name: '蘇生システム', type: 'System', description: '死亡時、アパート等で肉体がリクリエイトされる。欠損は治るが、死体が残っている場合はそれが再利用される。' },
+            { name: '環境ダメージの無効化', type: 'System', description: 'Scoundeal以外の物理的な環境要因（落下物など）によるダメージは無効化される。' },
+            { name: 'カードの奪取不可', type: 'System', description: '他人のカードを奪っても、生体認証のようなシステムがあるため展開（使用）することはできない。' },
+            { name: '装備の紐付け (盾剣など)', type: 'System', description: '♦️と♠️を紐付ける連携。♠️の攻撃力は落ちるが♦️のコストが無料になる等、特殊なシナジーが生まれる。籠手等を両手で1枚のカードとして扱う場合、片方破壊でもう片方も消滅する（1ポイント喪失扱い）。' },
+            { name: '戦闘ロル記述ルール', type: 'System', description: '戦闘行動は「リアクション(相手への反応)」「コマンド(カード展開/破棄)」「ムーブメント(実際の行動)」の3つに分けて記述することが推奨される。' },
+            { name: '称号 (Title)', type: 'System', description: '特定の行動や功績に対して帽子屋から与えられる肩書き。現在は名誉的なお飾りだが、将来的にアイテムとの交換や強化要素が実装される可能性がある。' },
+            { name: '♣️ (クラブ) の仕様', type: 'System', description: '1ロル間にrpm数の弾を発射可能。再展開してもリロード不可。♦️を破壊してダメージを与えるが、人体に直接命中してもダメージを与えられない。' },
+            { name: '♣️A / 松に赤短 (コリブリ)', type: 'Card', description: 'コスト5。装弾数8発、rpm 1~3。サイズの記載が無い♦のみを破壊可能。殺傷性皆無。' },
+            { name: '♣️2 / 梅に赤単 (ニードルガン)', type: 'Card', description: 'コスト15。装弾数1発、rpm 1。鋭利な刺突性能を持つクロスボウのような銃。' },
+            { name: '♠️7 (眠りネズミの仕様)', type: 'Card', description: '基本は自身の武器で戦闘する。召喚時に持っている武器が消滅し手持ちに空きが出た場合のみ、別の武器を持たせることが可能（自発的に捨てさせることは不可）。' },
+            { name: '♠️J (日用品)', type: 'Card', description: '手に持って使用する器具類(ハサミ等)を顕現させる。液体は移動中に変質するため不可。' },
+            { name: '♦️7 (ヘビーシールド)', type: 'Card', description: '展開中、両手が塞がるため他の武器等を同時に所持することはできない。' },
+            { name: '♦️5 (発動条件の制限)', type: 'Card', description: 'Wordを含ませて発動する際の条件は、「自分が意識できる範囲」かつ「一文で表せるシンプルな内容」に限られる。' },
+            { name: 'quiet', type: 'Word', description: 'カードに接触している限り、使用者の行動や攻撃にともなう環境音を消失させる（隠密効果）。' },
+            { name: 'hate', type: 'Word', description: '対象の注意を強制的に引きつける、または遠距離攻撃を逸らす等のヘイトコントロール効果。' },
+            { name: 'Madness', type: 'Word', description: '♠️か♣️に付与。♥️4所持が条件。コストを0にする代わりに火力や破壊の影響を一切与えない。' },
+            { name: 'A ns (Word)', type: 'Word', description: '詳細不明。デメリットを踏み倒すか、♥️の枠を増やす効果があると推測されている。' },
+            { name: 'B ns (Word)', type: 'Word', description: '詳細不明。AnsやCnsと対になるシリーズ。' },
+            { name: 'C ns (Word)', type: 'Word', description: '詳細不明。' }
+        ];
+
+        let currentFilter = 'All';
+        const grid = document.getElementById('dataGrid');
+        const searchInput = document.getElementById('searchInput');
+        const filterBtns = document.querySelectorAll('.filter-btn');
+        const noResults = document.getElementById('noResults');
+
+        function renderCards() {
+            grid.innerHTML = '';
+            const searchText = searchInput.value.toLowerCase();
+            const filteredData = database.filter(item => {
+                const matchCategory = currentFilter === 'All' || item.type === currentFilter;
+                const matchSearch = item.name.toLowerCase().includes(searchText) || item.description.toLowerCase().includes(searchText);
+                return matchCategory && matchSearch;
+            });
+
+            if (filteredData.length === 0) {
+                noResults.classList.remove('hidden');
+            } else {
+                noResults.classList.add('hidden');
+                filteredData.forEach(item => {
+                    const card = document.createElement('div');
+                    card.className = 'bg-gray-800 rounded-xl p-5 border border-gray-700 shadow hover:border-blue-500 transition-colors';
+                    const header = document.createElement('div');
+                    header.className = 'flex justify-between items-start mb-3';
+                    const title = document.createElement('h3');
+                    title.className = 'text-lg font-bold text-blue-100';
+                    title.textContent = item.name;
+                    const badge = document.createElement('span');
+                    badge.className = `text-xs px-2 py-1 rounded font-semibold badge-${item.type}`;
+                    badge.textContent = item.type;
+                    const desc = document.createElement('p');
+                    desc.className = 'text-gray-300 text-sm leading-relaxed';
+                    desc.innerHTML = item.description;
+
+                    header.appendChild(title);
+                    header.appendChild(badge);
+                    card.appendChild(header);
+                    card.appendChild(desc);
+                    grid.appendChild(card);
+                });
+            }
+        }
+
+        searchInput.addEventListener('input', renderCards);
+        filterBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                filterBtns.forEach(b => {
+                    b.classList.remove('filter-active');
+                    b.classList.add('filter-inactive');
+                });
+                e.target.classList.remove('filter-inactive');
+                e.target.classList.add('filter-active');
+                currentFilter = e.target.getAttribute('data-filter');
+                renderCards();
+            });
+        });
+        renderCards();
+    </script>
+</body>
+</html>
